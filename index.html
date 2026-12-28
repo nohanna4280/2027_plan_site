@@ -137,6 +137,16 @@ dialog .hd{position:sticky;top:0;background:var(--bg);padding:12px 0 8px;margin:
 /* 숨긴 선택 칸이 화면 밖으로 나가지 않게 */
 .sw label,.pk label,.chips label,label.btn{position:relative}
 .sw input,.pk input,.chips input{width:1px!important;height:1px;min-height:0!important;padding:0!important;border:0!important;left:0;top:0}
+/* 누를 수 있는 글자는 전부 버튼 모양으로 */
+.lk{background:var(--soft);border:1.5px solid var(--line);border-radius:12px;padding:0 14px}
+.box .lk{background:var(--bg);margin-top:12px}
+details summary{list-style:none;justify-content:space-between;gap:10px;background:var(--soft);border:1.5px solid var(--line);border-radius:14px;padding:0 16px;margin-top:14px}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-2px,-2px);flex:none}
+details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.btn.s{border:1.5px solid var(--line)}
+.btn.d{border:1.5px solid color-mix(in srgb,var(--red) 45%,transparent);margin-top:10px}
+.goal .t em::after{content:"";display:inline-block;width:8px;height:8px;border:solid var(--sub);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:8px;vertical-align:1px}
 html{overflow-x:clip;background:var(--navy)}
 body{min-height:100vh}
 /* 상태바 뒤를 머리말 색으로 채워 번짐을 막고 글자가 겹치지 않게 */
@@ -156,7 +166,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 {
 /* ---------- 기본 계획 데이터 ---------- */
 const Y=2027, KEY='my_year_plan_2027_v1', DAYS=['월요일','화요일','수요일','목요일','금요일','토요일','일요일'];
-const CATS={배우기:'light-dark(#0284c7,#38bdf8)',일:'light-dark(#4353c9,#98a4ff)',돈:'light-dark(#b7791f,#f2bf5e)',몸:'light-dark(#d9485f,#ff8b9c)',생활:'light-dark(#12857a,#4fd1c3)'};
+const PAL=['light-dark(#0284c7,#38bdf8)','light-dark(#4353c9,#98a4ff)','light-dark(#b7791f,#f2bf5e)','light-dark(#d9485f,#ff8b9c)','light-dark(#12857a,#4fd1c3)','light-dark(#8b3fc0,#d09bff)','light-dark(#5a7d1f,#b3d864)','light-dark(#6b7280,#b4bac4)'];
+const DEFC=['배우기','일','돈','몸','생활'];
 const OLD={1:'배우기',2:'배우기',3:'배우기',12:'배우기',9:'일',10:'일',4:'돈',13:'돈',6:'몸',7:'몸',5:'생활',8:'생활',11:'생활'}; // 첫 버전 백업의 목표 분류
 const THEMES={navy:['바다','#0f2942','#38bdf8'],pink:['벚꽃','#a02d58','#ff8fb5'],green:['숲','#17493a','#5ad1a3'],violet:['라벤더','#4b3b8f','#b3a1ff'],sunset:['노을','#a83e19','#ff9a62'],mono:['모노','#1c1c1e','#c7c7cc']};
 const T=[ // 분류, 이름, 종류, 목표, 단위, 월별 할 일
@@ -178,14 +189,14 @@ const MQ=['이번 달에 가장 잘한 일','이번 달에 달성한 목표','�
 function seed(){
   const monthlyPlans={},monthlyTargets={};
   for(let m=1;m<=12;m++){monthlyTargets[m]=500000;monthlyPlans[m]={focusArea:'',coreGoals:[],memo:'',tasks:[]}}
-  return {settings:{year:Y,weekStart:1,theme:'navy',mode:'',name:'',setup:false},goals:[],monthlyPlans,weeklyPlans:{},savings:{annualTarget:6000000,monthlyTargets,transactions:[],ipad:{name:'따로 모으기',target:0,saved:0,memo:''}},diary:{},weekendReviews:{},monthlyReviews:{}};
+  return {settings:{year:Y,weekStart:1,theme:'navy',mode:'',name:'',setup:false,cats:DEFC.map((n,c)=>({n,c}))},goals:[],monthlyPlans,weeklyPlans:{},savings:{annualTarget:6000000,monthlyTargets,transactions:[],ipad:{name:'따로 모으기',target:0,saved:0,memo:''}},diary:{},weekendReviews:{},monthlyReviews:{}};
 }
-function setS(o,def){o=obj(o);return {year:Y,weekStart:o.weekStart===0?0:1,theme:THEMES[o.theme]?o.theme:'navy',mode:['light','dark'].includes(o.mode)?o.mode:'',name:String(o.name||'').slice(0,20),setup:o.setup??def}}
+function setS(o,def){o=obj(o);return {year:Y,weekStart:o.weekStart===0?0:1,theme:THEMES[o.theme]?o.theme:'navy',mode:['light','dark'].includes(o.mode)?o.mode:'',name:String(o.name||'').slice(0,20),setup:o.setup??def,cats:Array.isArray(o.cats)?o.cats.filter(c=>c?.n).map(c=>({n:String(c.n).slice(0,12),c:(+c.c||0)%PAL.length})):DEFC.map((n,c)=>({n,c}))}}
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{}, arr=x=>Array.isArray(x)?x.filter(Boolean):[];
 function norm(p){ // 예전 버전 백업도 그대로 읽는다
   const d=seed();p=obj(p);const s={...d};
   s.settings=setS(p.settings,Array.isArray(p.goals));
-  if(Array.isArray(p.goals))s.goals=arr(p.goals).map(g=>{const o=OLD[String(g.id).slice(5)];return {...g,cat:CATS[g.cat]?g.cat:o||'생활',logs:arr(g.logs),...(g.type==='weight'?{start:+g.start||+g.current||0}:{})}});
+  if(Array.isArray(p.goals))s.goals=arr(p.goals).map(g=>{const o=OLD[String(g.id).slice(5)];return {...g,cat:typeof g.cat==='string'?g.cat:o||'생활',logs:arr(g.logs),...(g.type==='weight'?{start:+g.start||+g.current||0}:{})}});
   for(let m=1;m<=12;m++){const q=obj(p.monthlyPlans)[m];if(q)s.monthlyPlans[m]={focusArea:'',memo:'',...q,coreGoals:Array.isArray(q.coreGoals)?q.coreGoals:[],tasks:arr(q.tasks)}}
   for(const[k,v]of Object.entries(obj(p.weeklyPlans)))if(v)s.weeklyPlans[k]={coreGoals:Array.isArray(v.coreGoals)?v.coreGoals:[],tasks:arr(v.tasks)};
   const v=obj(p.savings);s.savings={...d.savings,...v,monthlyTargets:{...d.savings.monthlyTargets,...obj(v.monthlyTargets)},transactions:arr(v.transactions),ipad:{...d.savings.ipad,...(obj(v.ipad).target?{name:'아이패드'}:{}),...obj(v.ipad)}};
@@ -300,7 +311,7 @@ const week=k=>S.weeklyPlans[k]||{coreGoals:[],tasks:[]}, mkWeek=k=>S.weeklyPlans
 const dn=t=>t.done?1:0, wkName=k=>`${md(k)} ~ ${md(fd(add(pd(k),6)))}`;
 const net=m=>S.savings.transactions.filter(t=>!m||String(t.date).startsWith(`${Y}-${p2(m)}`)).reduce((a,t)=>a+(+t.deposit||0)-(+t.withdraw||0),0);
 const nDiary=()=>Object.values(S.diary).filter(e=>e?.text?.trim()).length;
-const goal=id=>S.goals.find(g=>g.id===id), live=()=>S.goals.filter(g=>g.status!=='보관'), col=g=>`--c:${CATS[g?.cat]||'var(--line)'}`;
+const goal=id=>S.goals.find(g=>g.id===id), live=()=>S.goals.filter(g=>g.status!=='보관'), cats=()=>S.settings.cats,col=g=>{const c=cats().find(c=>c.n===g?.cat);return `--c:${c?PAL[c.c]:'var(--sub)'}`};
 const cl=x=>Math.max(0,Math.min(100,Math.round(x)))||0;
 function prog(g){
   let p,l;const c=+g.current||0,t=+g.target||1;
@@ -366,7 +377,7 @@ plan(){
 goals(){
   const card=g=>{const q=prog(g),n=next(g.id),inc=!['savings','diary','ipad','exam','weight'].includes(g.type)&&q.p<100;return `<div class="row"><button class="goal" data-a="open" data-v="goal|${esc(g.id)}" style="${col(g)}"><span class="t"><span>${esc(g.title)}</span><em>${q.p}%</em></span>${bar(q.p)}<small>${esc(q.l)}${n&&q.p<100?`<br>다음: ${n.m}월 ${esc(n.t.title)}`:''}</small></button>${inc?act('inc',g.id,g.unit==='%'?'+10%':'+1','pill',`aria-label="${esc(g.title)} 올리기" style="margin-left:8px"`):''}</div>`};
   const L=live(),old=S.goals.filter(g=>g.status==='보관'),fin=L.filter(g=>prog(g).p>=100).length;
-  return [L.length?`<h1>목표 ${L.length}개 중 ${fin}개 달성</h1><p>누르면 기록과 월별 계획을 볼 수 있어요.</p>`:'<h1>첫 목표를 정해볼까요</h1><p>+ 버튼을 누르면 추가할 수 있어요.</p>',Object.keys(CATS).map(c=>{const gs=L.filter(g=>g.cat===c);return gs.length?`<section><h2 class="cat" style="--c:${CATS[c]}"><i class="dot"></i>${c}</h2>${gs.map(card).join('')}</section>`:''}).join('')+(old.length?`<details><summary>보관한 목표 ${old.length}개</summary>${old.map(card).join('')}</details>`:'')];
+  return [L.length?`<h1>목표 ${L.length}개 중 ${fin}개 달성</h1><p>목표를 누르면 수정하거나 삭제할 수 있어요.</p>`:'<h1>첫 목표를 정해볼까요</h1><p>+ 버튼을 누르면 추가할 수 있어요.</p>',[...cats().map(c=>c.n),''].map(c=>{const gs=L.filter(g=>c?g.cat===c:!cats().some(x=>x.n===g.cat));return gs.length?`<section><h2 class="cat" style="${col({cat:c})}"><i class="dot"></i>${esc(c||'분류 없음')}</h2>${gs.map(card).join('')}</section>`:''}).join('')+`<section>${act('open','cats','분류 추가·수정·삭제','btn s')}</section>`+(old.length?`<details><summary>보관한 목표 ${old.length}개</summary>${old.map(card).join('')}</details>`:'')];
 },
 money(){
   const v=S.savings,n=net(),T=+v.annualTarget||1,cm=curM(),mx=Math.max(1,...Array.from({length:12},(_,i)=>Math.max(net(i+1),+v.monthlyTargets[i+1]||0))),tm=+v.monthlyTargets[cm]||0,left=tm-net(cm),i=v.ipad,ip=cl(i.saved/(+i.target||1)*100);
@@ -374,7 +385,7 @@ money(){
   return [`<div class="big">${won(n)}</div><p>목표 ${man(T)} 중 ${cl(n/T*100)}%, ${man(Math.max(0,T-n))} 남았어요</p>`,`
   <section><div class="box"><b>${started()?`${cm}월에 ${left>0?man(left)+' 더 모으면 돼요':'목표를 채웠어요'}`:`1월부터 매달 ${man(tm)}씩 모아요`}</b><div class="sub">${cm}월 저축 ${man(net(cm))} / ${man(tm)}</div>${act('open','annual','1년 목표 바꾸기')}</div></section>
   <section><div class="hd"><h2>월별 저축</h2><span class="sub">누르면 월 목표 수정</span></div><div class="bars">${Array.from({length:12},(_,j)=>act('open','target|'+(j+1),`<span><i style="height:${cl(net(j+1)/mx*100)}%"></i></span>${j+1}`,j+1===cm&&started()?'on':'',`aria-label="${j+1}월 ${won(net(j+1))}"`)).join('')}</div></section>
-  <section><div class="hd"><h2>${esc(i.name)}</h2>${act('open','ipad','수정')}</div><p class="sub" style="margin-bottom:8px">${+i.target?`${man(i.saved)} / ${man(i.target)}, `:""}사고 싶은 것을 위해 따로 모아요</p>${bar(ip,'--c:'+CATS.돈)}</section>
+  <section><div class="hd"><h2>${esc(i.name)}</h2>${act('open','ipad','수정')}</div><p class="sub" style="margin-bottom:8px">${+i.target?`${man(i.saved)} / ${man(i.target)}, `:""}사고 싶은 것을 위해 따로 모아요</p>${bar(ip,'--c:'+PAL[2])}</section>
   <section><div class="hd"><h2>입금·출금 내역</h2></div>${tx.length?tx.slice(0,8).map(row).join('')+(tx.length>8?`<details><summary>이전 내역 ${tx.length-8}건</summary>${tx.slice(8).map(row).join('')}</details>`:''):'<div class="empty">+ 버튼으로 첫 저축을 기록하세요.</div>'}</section>`];
 },
 log(){
@@ -396,7 +407,7 @@ V.start=()=>[`<h1>2027년,<br>나만의 계획 만들기</h1><p>목표를 고르
   ${FBC?who?`<section><div class="box"><b>${esc(who.email||"")}</b><div class="sub">이 계정에 저장돼요.</div></div></section>`:`<section><div class="box"><b>폰을 바꿔도 이어서 쓰려면</b><div class="sub">로그인하면 계정에 저장돼요. 나중에 해도 괜찮아요.</div>${act("open","login","로그인 또는 가입","btn")}</div></section>`:""}
   <section><h2>이름</h2><label class="f" style="margin-top:4px"><span class="sub">화면 위에 보여요. 비워도 돼요.</span><input id="ob_name" maxlength="20" autocomplete="off" placeholder="예: 민지"></label></section>
   <section><h2>테마</h2>${swatch()}</section>
-  <section><h2>올해 하고 싶은 것</h2>${Object.keys(CATS).map(c=>`<div class="day cat" style="--c:${CATS[c]};color:var(--ink)"><i class="dot"></i>${c}</div><div class="pk">${T.map((t,i)=>t[0]===c?`<label><input type="checkbox" id="ob_${i}"><span>${t[1]}${ic('ok')}</span></label>`:'').join('')}</div>`).join('')}
+  <section><h2>올해 하고 싶은 것</h2>${DEFC.map((c,k)=>`<div class="day cat" style="--c:${PAL[k]};color:var(--ink)"><i class="dot"></i>${c}</div><div class="pk">${T.map((t,i)=>t[0]===c?`<label><input type="checkbox" id="ob_${i}"><span>${t[1]}${ic('ok')}</span></label>`:'').join('')}</div>`).join('')}
   <label class="f" id="ob_sv" hidden>1년 저축 목표 (만 원)<input id="ob_amt" type="number" inputmode="numeric" min="1" value="600"></label>
   <label class="f">직접 쓰기 (한 줄에 하나씩)<textarea id="ob_own" placeholder="예: 10km 달리기 완주"></textarea></label></section>
   ${act('begin','','내 계획 시작하기','btn')}
@@ -424,7 +435,19 @@ const opt=(vs,v)=>vs.map(([a,b])=>`<option value="${esc(a)}" ${a===v?'selected':
 const inp=(id,l,v,x='')=>`<label class="f">${l}<input id="${id}" value="${esc(v)}" ${x}></label>`, num='type="number" inputmode="decimal" step="any" min="0"';
 const val=i=>$(i).value.trim(), sv='<button class="btn">저장</button>';
 const tasksOf=(kind,k)=>kind==='w'?week(k).tasks:S.monthlyPlans[k].tasks;
+// 분류: 고르거나 그 자리에서 새로 쓴다
+const catF=(id,v)=>`<div><label class="f">분류<select id="${id}" data-cat="${id}_new">${opt([['','분류 없음'],...cats().map(c=>[c.n,c.n]),['+','새 분류 쓰기']],cats().some(c=>c.n===v)?v:'')}</select></label><input id="${id}_new" maxlength="12" aria-label="새 분류 이름" placeholder="새 분류 이름" hidden style="margin-top:8px"></div>`;
+function catV(id){const v=$(id).value;if(v!=='+')return v;const n=val(id+'_new');if(n&&!cats().some(c=>c.n===n))cats().push({n,c:freeC(cats())});return n}
+const freeC=a=>{const i=PAL.findIndex((_,i)=>!a.some(c=>c.c===i));return i<0?a.length%PAL.length:i};
+let CD=[];
+const catRows=()=>CD.map((c,i)=>`<div class="row" style="padding:6px 0"><button type="button" class="ib" data-a="catcolor" data-v="${i}" aria-label="${esc(c.n)} 색 바꾸기"><i style="width:26px;height:26px;border-radius:50%;background:${PAL[c.c]}"></i></button><input id="k_${i}" value="${esc(c.n)}" maxlength="12" required aria-label="분류 이름" placeholder="분류 이름" style="flex:1"><button type="button" class="ib" data-a="catup" data-v="${i}" aria-label="위로" ${i?'':'disabled style="opacity:.25"'}><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button type="button" class="ib" data-a="catdel" data-v="${i}" aria-label="${esc(c.n)} 삭제" style="color:var(--red)">${ic('x')}</button></div>`).join('')||'<p class="sub">분류가 없어요. 아래에서 추가해보세요.</p>';
+const catKeep=()=>CD.forEach((c,i)=>{if($('k_'+i))c.n=$('k_'+i).value}),catDraw=()=>{$('k_list').innerHTML=catRows();$('k_msg').textContent=''};
 const SH={
+cats(){CD=cats().map(c=>({...c,old:c.n}));return ['분류 관리',`<p class="sub">동그라미를 누르면 색이 바뀌어요. 분류를 지워도 목표는 지워지지 않고 '분류 없음'으로 옮겨져요.</p><div id="k_list" style="margin-top:8px">${catRows()}</div>${act('catadd','','+ 분류 추가','btn s')}<p id="k_msg" role="status" style="margin-top:12px;font-weight:600"></p>${sv}`,()=>{
+  catKeep();const L=CD.map(c=>({...c,n:c.n.trim()}));
+  if(L.some(c=>!c.n)){$('k_msg').textContent='비어 있는 이름이 있어요.';return false}
+  if(new Set(L.map(c=>c.n)).size<L.length){$('k_msg').textContent='같은 이름이 두 개 있어요.';return false}
+  undoable('분류를 저장했어요',()=>{const m=new Map(L.filter(c=>c.old).map(c=>[c.old,c.n])),had=new Set(cats().map(c=>c.n));S.goals.forEach(g=>{if(had.has(g.cat))g.cat=m.get(g.cat)??''});S.settings.cats=L.map(({n,c})=>({n,c}))});return false}]},
 task(kind,k,id){
   const t=tasksOf(kind,k).find(x=>x.id===id),v=t||{priority:'보통',title:'',day:'',goalId:'',date:''},days=[['','언제든'],...DAYS.map(d=>[d,d[0]])];
   return [t?'할 일 수정':kind==='w'?(k===wk()?'이번 주 할 일':'주간 할 일'):`${k}월 할 일`,`${inp('t_title','할 일',v.title,'required placeholder="예: N3 독해 지문 1개 풀기"')}
@@ -449,12 +472,12 @@ goal(id){
   <div class="day">월별 계획</div><div class="g12" style="margin-top:8px">${Array.from({length:12},(_,i)=>`<span><i class="${L.some(x=>x.m===i+1)?'has':''}"></i>${i+1}</span>`).join('')}</div>${L.map(({m,t})=>`<div class="row" style="min-height:40px"><b style="width:44px;flex:none">${m}월</b><span ${t.done?'style="text-decoration:line-through;color:var(--sub)"':''}>${esc(t.title)}</span></div>`).join('')||'<p class="sub">연결된 월별 계획이 없어요.</p>'}${W.length?`<p class="sub">주간 할 일 ${W.length}개 중 ${W.filter(x=>x.t.done).length}개 완료</p>`:''}</div>
   ${inp('g_log','달성 기록 남기기','','placeholder="예: 1권 완독, 모의시험 100점"')}${[...g.logs].reverse().map(l=>`<div class="row sub" style="padding:8px 0">${esc(l.date)} ${esc(l.text)}</div>`).join('')}
   <label class="f">메모<textarea id="g_memo">${esc(g.memo)}</textarea></label>
-  <details><summary>이름·분류·상태 수정</summary>${inp('g_title','이름',g.title,'required')}<label class="f">설명<textarea id="g_desc">${esc(g.desc)}</textarea></label><div class="two"><label class="f">분류<select id="g_cat">${opt(Object.keys(CATS).map(c=>[c,c]),g.cat)}</select></label><label class="f">상태<select id="g_st">${opt([['미시작','시작 전'],['진행 중','진행 중'],['완료','완료'],['보관','보관']],g.status)}</select></label></div></details>${sv}${act('askdel',id,'목표 삭제','btn d')}`,
+  <details><summary>목표 수정 (이름, 분류, 상태)</summary>${inp('g_title','이름',g.title,'required')}<label class="f">설명<textarea id="g_desc">${esc(g.desc)}</textarea></label><div class="two">${catF('g_cat',g.cat)}<label class="f">상태<select id="g_st">${opt([['미시작','시작 전'],['진행 중','진행 중'],['완료','완료'],['보관','보관']],g.status)}</select></label></div></details>${sv}${act('askdel',id,'목표 삭제','btn d')}`,
   ()=>{const g=goal(id);if(!g)return;const n=i=>+$(i).value||0,was=JSON.stringify([g.current,g.examApplied,g.examPassed]);if(g.type==='exam'){g.examApplied=$('g_ap').checked;g.examPassed=$('g_ps').checked}else if(g.type==='savings')S.savings.annualTarget=n('g_t');else{if($('g_c'))g.current=n('g_c');if($('g_t'))g.target=n('g_t');if($('g_s'))g.start=n('g_s')}
-    if(val('g_log'))g.logs.push({date:fd(now()),text:val('g_log')});g.memo=$('g_memo').value;g.title=val('g_title')||g.title;g.desc=val('g_desc');g.cat=$('g_cat').value;const st=$('g_st').value;if(st!==g.status)g.status=st;else if(was!==JSON.stringify([g.current,g.examApplied,g.examPassed])&&st==='미시작')g.status='진행 중'}];
+    if(val('g_log'))g.logs.push({date:fd(now()),text:val('g_log')});g.memo=$('g_memo').value;g.title=val('g_title')||g.title;g.desc=val('g_desc');g.cat=catV('g_cat');const st=$('g_st').value;if(st!==g.status)g.status=st;else if(was!==JSON.stringify([g.current,g.examApplied,g.examPassed])&&st==='미시작')g.status='진행 중'}];
 },
 delgoal(id){const g=goal(id),n=tied(id).length;return ['목표를 삭제할까요?',`<p><b>${esc(g.title)}</b></p><p class="sub" style="margin-top:6px">이 목표에 연결된 할 일이 ${n}개 있어요.</p>${act('delgoal',id+'|all',`할 일 ${n}개도 같이 삭제`,'btn')}${act('delgoal',id+'|keep','목표만 삭제하고 할 일은 두기','btn s')}${act('open','goal|'+id,'취소','btn s')}`,()=>false]},
-newgoal(){return ['새 목표',`${inp('n_t','목표 이름','','required placeholder="예: 10km 달리기 완주"')}<div class="two">${inp('n_n','목표 숫자',10,num+' required')}${inp('n_u','단위','회')}</div><label class="f">분류<select id="n_c">${opt(Object.keys(CATS).map(c=>[c,c]),'생활')}</select></label>${sv}`,()=>S.goals.push({id:uid('goal'),cat:$('n_c').value,title:val('n_t'),desc:'',type:'counter',current:0,target:+val('n_n')||1,unit:val('n_u')||'회',status:'미시작',logs:[],memo:''})]},
+newgoal(){return ['새 목표',`${inp('n_t','목표 이름','','required placeholder="예: 10km 달리기 완주"')}<div class="two">${inp('n_n','목표 숫자',10,num+' required')}${inp('n_u','단위','회')}</div>${catF('n_c',cats()[0]?.n||'')}${sv}`,()=>S.goals.push({id:uid('goal'),cat:catV('n_c'),title:val('n_t'),desc:'',type:'counter',current:0,target:+val('n_n')||1,unit:val('n_u')||'회',status:'미시작',logs:[],memo:''})]},
 tx(id){
   const t=S.savings.transactions.find(x=>x.id===id),out=t&&(+t.withdraw||0)>(+t.deposit||0);
   return [t?'내역 수정':'저축 기록',`<div class="chips"><label><input type="radio" name="x_k" id="x_in" ${out?'':'checked'}><span>입금</span></label><label><input type="radio" name="x_k" id="x_out" ${out?'checked':''}><span>출금</span></label></div>${inp('x_a','금액 (원)',t?Math.abs((+t.deposit||0)-(+t.withdraw||0)):'','type="number" inputmode="numeric" min="1" required placeholder="0"')}<div class="chips">${[[10000,'+1만'],[100000,'+10만'],[500000,'+50만'],[1000000,'+100만']].map(([a,b])=>act('amt',a,b,'')).join('')}</div>${inp('x_m','메모 (선택)',t?.memo||'','placeholder="예: 1월 월급 저축"')}${inp('x_d','날짜',t?.date||(started()?fd(now()):`${Y}-01-01`),`type="date" required min="${Y}-01-01" max="${Y}-12-31"`)}${sv}${t?act('del','x||'+id,'삭제','btn d'):''}`,
@@ -508,6 +531,10 @@ pull(v){const[k,m,id]=v.split('|');undoable('이번 주에 담았어요',()=>pul
 later(v){const[k,id]=v.split('|');undoable('다음 주로 옮겼어요',()=>{const w=mkWeek(k),i=w.tasks.findIndex(t=>t.id===id);if(i>=0)mkWeek(fd(add(pd(k),7))).tasks.push(...w.tasks.splice(i,1))})},
 mv(v){const[m,id,d]=v.split('|'),a=S.monthlyPlans[m].tasks,i=a.findIndex(t=>t.id===id),j=i+ +d;if(j>=0&&j<a.length)[a[i],a[j]]=[a[j],a[i]];shut();save()},
 del(v){const[kind,k,id]=v.split('|');undoable('삭제했어요',()=>{if(kind==='x')S.savings.transactions=S.savings.transactions.filter(t=>t.id!==id);else{const P=kind==='w'?mkWeek(k):S.monthlyPlans[k];P.tasks=P.tasks.filter(t=>t.id!==id)}})},
+catadd(){catKeep();CD.push({n:'',c:freeC(CD)});catDraw();$('k_'+(CD.length-1)).focus()},
+catdel(i){catKeep();CD.splice(+i,1);catDraw()},
+catup(i){catKeep();i=+i;if(i)[CD[i-1],CD[i]]=[CD[i],CD[i-1]];catDraw()},
+catcolor(i){catKeep();CD[i].c=(CD[i].c+1)%PAL.length;catDraw()},
 askdel(id){tied(id).length?open('delgoal|'+id):A.delgoal(id+'|keep')},
 delgoal(v){const[id,how]=v.split('|');undoable('목표를 삭제했어요',()=>{S.goals=S.goals.filter(g=>g.id!==id);for(const p of plans()){if(how==='all')p.tasks=p.tasks.filter(t=>t.goalId!==id);else p.tasks.forEach(t=>{if(t.goalId===id)t.goalId=''})}})},
 inc(id){const g=goal(id);if(!g)return;undoable(g.unit==='%'?'10% 올렸어요':`1${g.unit||''} 추가했어요`,()=>{g.current=g.unit==='%'?Math.min(100,(+g.current||0)+10):(+g.current||0)+1;if(g.status==='미시작')g.status='진행 중'})},
@@ -541,7 +568,7 @@ document.addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value;
   if(d.diary){if(v.trim())S.diary[d.diary]={text:v,updatedAt:fd(now())};else delete S.diary[d.diary];commit()}
   if(d.memo){S.monthlyPlans[d.memo].memo=v;commit()}});
 document.addEventListener('focusout',e=>{if(e.target.dataset?.diary)setTimeout(()=>{if(!/TEXTAREA|INPUT/.test(document.activeElement?.tagName)&&!dlg.open&&U.tab==='today')$('hero').querySelector('.year')?.replaceWith(document.createRange().createContextualFragment(yearSVG()).firstChild);if(later&&!dlg.open)render()},150)});
-document.addEventListener('change',e=>{if(e.target.name==='th'||e.target.name==='md'){S.settings[e.target.name==='th'?'theme':'mode']=e.target.value;paint();if(S.settings.setup)commit()}if(e.target.id==='ob_5')$('ob_sv').hidden=!e.target.checked;if(e.target.id==='z_file'&&e.target.files[0])e.target.files[0].text().then(restore)});
+document.addEventListener('change',e=>{if(e.target.dataset.cat){const n=$(e.target.dataset.cat);n.hidden=e.target.value!=='+';n.required=!n.hidden;if(!n.hidden)n.focus()}if(e.target.name==='th'||e.target.name==='md'){S.settings[e.target.name==='th'?'theme':'mode']=e.target.value;paint();if(S.settings.setup)commit()}if(e.target.id==='ob_5')$('ob_sv').hidden=!e.target.checked;if(e.target.id==='z_file'&&e.target.files[0])e.target.files[0].text().then(restore)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS[h]&&h!==U.tab)A.tab(h)});
 let seen=fd(now());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&fd(now())!==seen&&!dlg.open){seen=fd(now());U.wk=wk();render()}});
 
