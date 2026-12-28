@@ -134,6 +134,10 @@ dialog .hd{position:sticky;top:0;background:var(--bg);padding:12px 0 8px;margin:
 .pk{display:grid;gap:8px;margin-top:8px}.pk span{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:6px 14px;border-radius:13px;background:var(--soft);border:2px solid transparent;font-weight:600}
 .pk span svg{color:var(--sky);opacity:0}.pk input:checked+span svg{opacity:1}
 .new nav,.new #fab,.new header .ib{display:none!important}
+/* 숨긴 선택 칸이 화면 밖으로 나가지 않게 */
+.sw label,.pk label,.chips label,label.btn{position:relative}
+.sw input,.pk input,.chips input{width:1px!important;height:1px;min-height:0!important;padding:0!important;border:0!important;left:0;top:0}
+html{overflow-x:clip}
 </style>
 <header><div class="w"><div class="top"><b id="ttl">2027 MY YEAR PLAN</b><button class="ib" data-a="open" data-v="settings" aria-label="설정"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div><div id="hero"></div></div></header>
 <main class="w" id="main"></main>
@@ -272,10 +276,10 @@ async function connect(){
   if(!db||!id){known=true;if(!S.settings.setup)render();return}
   link(db.collection('data/users/'+id),id);
 }
-const ERR={'auth/invalid-credential':'이메일이나 비밀번호가 맞지 않아요.','auth/wrong-password':'이메일이나 비밀번호가 맞지 않아요.','auth/user-not-found':'이메일이나 비밀번호가 맞지 않아요.','auth/email-already-in-use':'이미 가입한 이메일이에요. 로그인해 주세요.','auth/weak-password':'비밀번호를 더 길고 어렵게 정해주세요.','auth/password-does-not-meet-requirements':'비밀번호를 더 길고 어렵게 정해주세요.','auth/invalid-email':'이메일 주소를 다시 확인해 주세요.','auth/missing-email':'이메일을 먼저 써주세요.','auth/popup-blocked':'로그인 창이 막혔어요. 팝업을 허용하거나 이메일로 로그인해 주세요.','auth/popup-closed-by-user':'로그인 창이 닫혔어요. 다시 눌러주세요.','auth/cancelled-popup-request':'','auth/unauthorized-domain':'이 주소는 아직 로그인이 허용되지 않았어요. 만든 사람에게 알려주세요.','auth/operation-not-allowed':'이 로그인 방법이 아직 켜져 있지 않아요. 만든 사람에게 알려주세요.','auth/too-many-requests':'시도가 많았어요. 잠시 뒤에 다시 해주세요.','auth/network-request-failed':'인터넷 연결을 확인해 주세요.','auth/requires-recent-login':'로그아웃했다가 다시 로그인한 뒤 눌러주세요.'};
+const ERR={'auth/invalid-credential':'이메일이나 비밀번호가 맞지 않아요.','auth/wrong-password':'이메일이나 비밀번호가 맞지 않아요.','auth/user-not-found':'이메일이나 비밀번호가 맞지 않아요.','auth/email-already-in-use':'이미 가입한 이메일이에요. 로그인해 주세요.','auth/weak-password':'비밀번호를 더 길고 어렵게 정해주세요.','auth/password-does-not-meet-requirements':'비밀번호를 더 길고 어렵게 정해주세요.','auth/invalid-email':'이메일 주소를 다시 확인해 주세요.','auth/missing-email':'이메일을 먼저 써주세요.','auth/popup-blocked':'로그인 창이 막혔어요. 팝업을 허용하거나 이메일로 로그인해 주세요.','auth/popup-closed-by-user':'로그인 창이 닫혔어요. 다시 눌러주세요.','auth/cancelled-popup-request':'로그인 창이 이미 열려 있어요. 닫고 다시 눌러주세요.','auth/configuration-not-found':'Firebase에서 Authentication이 아직 시작되지 않았어요. 만든 사람에게 알려주세요.','auth/api-key-not-valid.-please-pass-a-valid-api-key.':'Firebase 설정값이 맞지 않아요. 만든 사람에게 알려주세요.','auth/unauthorized-domain':'이 주소는 아직 로그인이 허용되지 않았어요. 만든 사람에게 알려주세요.','auth/operation-not-allowed':'이 로그인 방법이 아직 켜져 있지 않아요. 만든 사람에게 알려주세요.','auth/too-many-requests':'시도가 많았어요. 잠시 뒤에 다시 해주세요.','auth/network-request-failed':'인터넷 연결을 확인해 주세요.','auth/requires-recent-login':'로그아웃했다가 다시 로그인한 뒤 눌러주세요.'};
 async function auth(f,ok){
   const m=$('l_msg');if(!FB){m.textContent='아직 연결 중이에요. 잠시 뒤에 다시 눌러주세요.';return}
-  m.textContent='확인하는 중이에요.';try{await f();if($('l_msg'))$('l_msg').textContent=ok||''}catch(e){if($('l_msg'))$('l_msg').textContent=ERR[e?.code]??'로그인하지 못했어요. 잠시 뒤에 다시 해주세요.'}
+  m.textContent='확인하는 중이에요.';try{await f();if($('l_msg'))$('l_msg').textContent=ok||''}catch(e){if($('l_msg')){$('l_msg').textContent=(ERR[e?.code]??'로그인하지 못했어요. 잠시 뒤에 다시 해주세요.')+(e?.code?` (${e.code})`:'');$('l_msg').scrollIntoView({block:'nearest'})}}
 }
 
 /* ---------- 날짜·계산 ---------- */
@@ -457,9 +461,8 @@ rev(ty,k){
   return [ty==='w'?'주말 회고':`${m}월 회고`,`<p class="sub">${ty==='w'?wkName(k)+', ':''}할 일 ${ts.filter(t=>t.done).length} / ${ts.length} 완료${ty==='m'?`, 저축 ${man(net(m))}`:''}</p>${top.map(f).join('')}<details ${rest.some(i=>A[i])?'open':''}><summary>질문 ${rest.length}개 더 쓰기</summary>${rest.map(f).join('')}</details>${sv}`,()=>{box[k]={answers:Q.map((_,i)=>val('r_'+i)),updatedAt:fd(now())}}];
 },
 login(){return ['로그인',`<p class="sub">로그인하면 폰을 바꿔도 기록이 이어져요. 처음이면 새로 가입돼요.</p>${/KAKAOTALK|Instagram|NAVER\(inapp/i.test(navigator.userAgent)?'<div class="box" style="margin-top:12px">지금은 다른 앱 안에서 열려 있어요. Safari나 Chrome으로 열어야 Google 로그인이 돼요.</div>':''}
-  ${act('google','','Google로 계속하기','btn')}<div class="day">이메일로 계속하기</div>
+  ${act('google','','Google로 계속하기','btn')}<p id="l_msg" role="status" style="margin-top:12px;font-weight:600"></p><div class="day">이메일로 계속하기</div>
   <label class="f">이메일<input id="l_e" type="email" autocomplete="email" required></label><label class="f">비밀번호<input id="l_p" type="password" autocomplete="current-password" minlength="6" required></label>
-  <p id="l_msg" role="status" style="margin-top:12px;font-weight:600"></p>
   <button class="btn s">로그인</button>${act('signup','','이 이메일로 새로 가입','btn s')}${act('reset_pw','','비밀번호를 잊었어요','btn s')}
   <p class="sub" style="margin-top:16px">기록은 이 앱을 만든 사람의 Firebase에 저장돼요. 다른 사용자는 볼 수 없지만, 만든 사람은 관리 화면에서 볼 수 있어요.</p>`,()=>{auth(()=>FB.login(val('l_e'),$('l_p').value));return false}]},
 choose(){return ['어떤 기록을 쓸까요?',`<p>이 계정에 저장된 기록이 있어요. 이 폰에서 쓰던 기록과 합칠 수 없어서 하나를 골라야 해요.</p>${act('pick','cloud','계정에 있는 기록 쓰기','btn')}${act('pick','phone',`이 폰의 기록 쓰기 (목표 ${S.goals.length}개)`,'btn s')}<p class="sub" style="margin-top:12px">이 폰의 기록을 고르면 계정에 있던 기록은 지워져요.</p>`,()=>false]},
