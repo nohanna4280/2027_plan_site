@@ -313,6 +313,7 @@ function prog(g){
   return {p:g.status==='완료'?100:p,l};
 }
 const links=id=>Object.entries(S.monthlyPlans).flatMap(([m,q])=>q.tasks.filter(t=>t.goalId===id).map(t=>({m:+m,t})));
+const plans=()=>[...Object.values(S.monthlyPlans),...Object.values(S.weeklyPlans)],tied=id=>plans().flatMap(p=>p.tasks.filter(t=>t.goalId===id));
 const next=id=>links(id).find(x=>!x.t.done);
 
 /* ---------- 화면 ---------- */
@@ -448,10 +449,11 @@ goal(id){
   <div class="day">월별 계획</div><div class="g12" style="margin-top:8px">${Array.from({length:12},(_,i)=>`<span><i class="${L.some(x=>x.m===i+1)?'has':''}"></i>${i+1}</span>`).join('')}</div>${L.map(({m,t})=>`<div class="row" style="min-height:40px"><b style="width:44px;flex:none">${m}월</b><span ${t.done?'style="text-decoration:line-through;color:var(--sub)"':''}>${esc(t.title)}</span></div>`).join('')||'<p class="sub">연결된 월별 계획이 없어요.</p>'}${W.length?`<p class="sub">주간 할 일 ${W.length}개 중 ${W.filter(x=>x.t.done).length}개 완료</p>`:''}</div>
   ${inp('g_log','달성 기록 남기기','','placeholder="예: 1권 완독, 모의시험 100점"')}${[...g.logs].reverse().map(l=>`<div class="row sub" style="padding:8px 0">${esc(l.date)} ${esc(l.text)}</div>`).join('')}
   <label class="f">메모<textarea id="g_memo">${esc(g.memo)}</textarea></label>
-  <details><summary>이름·분류·상태 수정</summary>${inp('g_title','이름',g.title,'required')}<label class="f">설명<textarea id="g_desc">${esc(g.desc)}</textarea></label><div class="two"><label class="f">분류<select id="g_cat">${opt(Object.keys(CATS).map(c=>[c,c]),g.cat)}</select></label><label class="f">상태<select id="g_st">${opt([['미시작','시작 전'],['진행 중','진행 중'],['완료','완료'],['보관','보관']],g.status)}</select></label></div>${act('delgoal',id,'목표 삭제','btn d')}</details>${sv}`,
+  <details><summary>이름·분류·상태 수정</summary>${inp('g_title','이름',g.title,'required')}<label class="f">설명<textarea id="g_desc">${esc(g.desc)}</textarea></label><div class="two"><label class="f">분류<select id="g_cat">${opt(Object.keys(CATS).map(c=>[c,c]),g.cat)}</select></label><label class="f">상태<select id="g_st">${opt([['미시작','시작 전'],['진행 중','진행 중'],['완료','완료'],['보관','보관']],g.status)}</select></label></div></details>${sv}${act('askdel',id,'목표 삭제','btn d')}`,
   ()=>{const g=goal(id);if(!g)return;const n=i=>+$(i).value||0,was=JSON.stringify([g.current,g.examApplied,g.examPassed]);if(g.type==='exam'){g.examApplied=$('g_ap').checked;g.examPassed=$('g_ps').checked}else if(g.type==='savings')S.savings.annualTarget=n('g_t');else{if($('g_c'))g.current=n('g_c');if($('g_t'))g.target=n('g_t');if($('g_s'))g.start=n('g_s')}
     if(val('g_log'))g.logs.push({date:fd(now()),text:val('g_log')});g.memo=$('g_memo').value;g.title=val('g_title')||g.title;g.desc=val('g_desc');g.cat=$('g_cat').value;const st=$('g_st').value;if(st!==g.status)g.status=st;else if(was!==JSON.stringify([g.current,g.examApplied,g.examPassed])&&st==='미시작')g.status='진행 중'}];
 },
+delgoal(id){const g=goal(id),n=tied(id).length;return ['목표를 삭제할까요?',`<p><b>${esc(g.title)}</b></p><p class="sub" style="margin-top:6px">이 목표에 연결된 할 일이 ${n}개 있어요.</p>${act('delgoal',id+'|all',`할 일 ${n}개도 같이 삭제`,'btn')}${act('delgoal',id+'|keep','목표만 삭제하고 할 일은 두기','btn s')}${act('open','goal|'+id,'취소','btn s')}`,()=>false]},
 newgoal(){return ['새 목표',`${inp('n_t','목표 이름','','required placeholder="예: 10km 달리기 완주"')}<div class="two">${inp('n_n','목표 숫자',10,num+' required')}${inp('n_u','단위','회')}</div><label class="f">분류<select id="n_c">${opt(Object.keys(CATS).map(c=>[c,c]),'생활')}</select></label>${sv}`,()=>S.goals.push({id:uid('goal'),cat:$('n_c').value,title:val('n_t'),desc:'',type:'counter',current:0,target:+val('n_n')||1,unit:val('n_u')||'회',status:'미시작',logs:[],memo:''})]},
 tx(id){
   const t=S.savings.transactions.find(x=>x.id===id),out=t&&(+t.withdraw||0)>(+t.deposit||0);
@@ -506,7 +508,8 @@ pull(v){const[k,m,id]=v.split('|');undoable('이번 주에 담았어요',()=>pul
 later(v){const[k,id]=v.split('|');undoable('다음 주로 옮겼어요',()=>{const w=mkWeek(k),i=w.tasks.findIndex(t=>t.id===id);if(i>=0)mkWeek(fd(add(pd(k),7))).tasks.push(...w.tasks.splice(i,1))})},
 mv(v){const[m,id,d]=v.split('|'),a=S.monthlyPlans[m].tasks,i=a.findIndex(t=>t.id===id),j=i+ +d;if(j>=0&&j<a.length)[a[i],a[j]]=[a[j],a[i]];shut();save()},
 del(v){const[kind,k,id]=v.split('|');undoable('삭제했어요',()=>{if(kind==='x')S.savings.transactions=S.savings.transactions.filter(t=>t.id!==id);else{const P=kind==='w'?mkWeek(k):S.monthlyPlans[k];P.tasks=P.tasks.filter(t=>t.id!==id)}})},
-delgoal(id){undoable('목표를 삭제했어요',()=>{S.goals=S.goals.filter(g=>g.id!==id)})},
+askdel(id){tied(id).length?open('delgoal|'+id):A.delgoal(id+'|keep')},
+delgoal(v){const[id,how]=v.split('|');undoable('목표를 삭제했어요',()=>{S.goals=S.goals.filter(g=>g.id!==id);for(const p of plans()){if(how==='all')p.tasks=p.tasks.filter(t=>t.goalId!==id);else p.tasks.forEach(t=>{if(t.goalId===id)t.goalId=''})}})},
 inc(id){const g=goal(id);if(!g)return;undoable(g.unit==='%'?'10% 올렸어요':`1${g.unit||''} 추가했어요`,()=>{g.current=g.unit==='%'?Math.min(100,(+g.current||0)+10):(+g.current||0)+1;if(g.status==='미시작')g.status='진행 중'})},
 amt(v){$('x_a').value=(+$('x_a').value||0)+ +v},
 async export(){const name=`2027_plan_backup_${fd(now())}.json`,data=JSON.stringify(S,null,2),msg=$('z_msg');
