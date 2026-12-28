@@ -141,6 +141,7 @@ dialog .hd{position:sticky;top:0;background:var(--bg);padding:12px 0 8px;margin:
 <nav aria-label="메뉴"><div id="nav"></div></nav>
 <dialog id="dlg" aria-labelledby="dt"><form id="form"></form></dialog>
 <div id="toast" role="status" hidden></div>
+<script src="config.js"></script>
 
 <script>
 {
@@ -185,7 +186,9 @@ function norm(p){ // 예전 버전 백업도 그대로 읽는다
 
 /* ---------- 저장: 기기에 먼저, 가능하면 계정에도 ---------- */
 const freshK=KEY+'_fresh',flag=(k,v)=>{try{v===undefined?0:v===null?localStorage.removeItem(k):localStorage.setItem(k,v);return localStorage.getItem(k)}catch{return null}};
-let S,known=!window.claude?.use,pending=new Set(),last,coll=null,ready=false,pushing=false,where='이 기기에 저장 중',timer,later=false;
+const FBC=window.FIREBASE_CONFIG?.apiKey&&window.FIREBASE_CONFIG?.projectId?window.FIREBASE_CONFIG:null;
+let FB=null,who=null,unsub=null,choose=null;
+let S,known=!window.claude?.use&&!FBC,pending=new Set(),last,coll=null,ready=false,pushing=false,where='이 기기에 저장 중',timer,later=false;
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 S=norm(read(KEY));pending=new Set(arr(read(KEY+'_pending')));
 function flat(){
@@ -204,10 +207,10 @@ function commit(){
 }
 function save(){commit();render()}
 async function push(){
-  if(!ready||pushing||!pending.size)return;pushing=true;
-  try{for(const k of[...pending]){const v=last[k]??'null';await coll.doc(k).set({v});if((last[k]??'null')===v)pending.delete(k)}where='내 계정에 저장됨';store();if(pending.size)timer=setTimeout(push,700)}
-  catch(e){if(['invalid_argument','revoked','not_granted','quota_exceeded'].includes(e?.code)){ready=false;where='이 기기에만 저장 중'}else{where='연결되면 계정에 저장할게요';timer=setTimeout(push,15000)}}
-  pushing=false;
+  if(!ready||pushing||!pending.size)return;pushing=true;const c=coll;
+  try{for(const k of[...pending]){const v=last[k]??'null';await c.doc(k).set({v});if(c!==coll)break;if((last[k]??'null')===v)pending.delete(k)}if(c===coll){where='내 계정에 저장됨';store();if(pending.size)timer=setTimeout(push,700)}}
+  catch(e){if(c===coll){if(['invalid_argument','revoked','not_granted','quota_exceeded','permission-denied'].includes(e?.code)){ready=false;where='계정에 저장하지 못해 이 기기에만 저장 중'}else{where='연결되면 계정에 저장할게요';timer=setTimeout(push,15000)}}}
+  pushing=false;if(c!==coll)push();
 }
 function apply(k,json){
   let v;try{v=JSON.parse(json)}catch{return}
@@ -218,23 +221,61 @@ function apply(k,json){
   else if(k.startsWith('week-')){if(v)S.weeklyPlans[n]=v;else delete S.weeklyPlans[n]}
   else if(k.startsWith('diary-')){for(const d in S.diary)if(d.startsWith(n))delete S.diary[d];Object.assign(S.diary,v||{})}
 }
-async function connect(){
-  if(!window.claude?.use)return;
-  const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=await user?.id?.();
-  if(!db||!id){known=true;if(!S.settings.setup)render();return}
-  const was=flag(KEY+'_uid'); // 같은 기기에서 계정을 바꾸면 기록도 따로
-  if(was&&was!==id){flag(KEY+'@'+was,JSON.stringify({S,p:[...pending]}));const mine=read(KEY+'@'+id);S=norm(mine?.S);pending=new Set(arr(mine?.p));last=flat();flag(freshK,null);store();render()}
-  flag(KEY+'_uid',id);
-  coll=db.collection('data/users/'+id);where='계정에 연결하는 중';
-  coll.onSnapshot(q=>{
-    if(q.metadata.fromCache)return;
+function link(c,id){
+  const was=flag(KEY+'_uid'),mine=read(KEY+'@'+id);
+  if((was&&was!==id)||(!was&&mine&&!S.settings.setup)){ // 같은 기기에서 계정을 바꾸면 기록도 따로
+    if(was)flag(KEY+'@'+was,JSON.stringify({S,p:[...pending]}));
+    S=norm(mine?.S);pending=new Set(arr(mine?.p));last=flat();flag(freshK,null);store();
+  }
+  const guest=!was&&S.settings.setup; // 로그인 전에 이 폰에서 쓰던 기록
+  if(!guest)flag(KEY+'_uid',id);
+  if(!S.settings.setup){known=false;setTimeout(giveUp,8000)}
+  coll=c;ready=false;where='계정에 연결하는 중';render();
+  let q=null;
+  const take=()=>{
     let ch=!known;known=true;
     if(q.docs.length&&!ready){if(flag(freshK)){S=norm(null);pending.clear();last=flat()}if(!S.settings.setup){S.settings.setup=true;last=flat()}ch=true}
     if(!ready)flag(freshK,null);
     q.docs.forEach(d=>{const v=d.data()?.v;if(typeof v==='string'&&!pending.has(d.id)&&(last[d.id]??'null')!==v){apply(d.id,v);ch=true}});
     if(ch){last=flat();store();if(dlg.open||/TEXTAREA|INPUT/.test(document.activeElement?.tagName))later=true;else render()}
     if(!ready){ready=true;where='내 계정에 저장됨'}push();
-  },()=>{ready=false;known=true;where='이 기기에만 저장 중';if(!S.settings.setup)render()});
+  };
+  const all=()=>{pending=new Set([...Object.keys(last),...q.docs.map(d=>d.id)]);flag(freshK,null)};
+  let asked=!guest;
+  unsub=c.onSnapshot(x=>{
+    if(x.metadata.fromCache||c!==coll)return;q=x;
+    if(asked)return take();
+    if(choose)return;
+    if(!q.docs.length){asked=true;all();flag(KEY+'_uid',id);store();return take()}
+    choose=v=>{choose=null;asked=true;
+      if(v==='phone')all();else{flag(KEY+'_old',JSON.stringify(S));S=norm(null);pending.clear();last=flat();flag(freshK,null)}
+      flag(KEY+'_uid',id);store();shut();take();render();toast('기록을 이어왔어요')};
+    open('choose');
+  },()=>{if(c!==coll)return;ready=false;known=true;where='계정에 저장하지 못해 이 기기에만 저장 중';if(!S.settings.setup)render()});
+}
+function unlink(){unsub?.();unsub=null;coll=null;ready=false;choose=null;clearTimeout(timer);where='이 기기에 저장 중'}
+function wipe(){for(const k of[KEY,KEY+'_pending',KEY+'_uid',freshK,KEY+'_old'])flag(k,null);const{theme,mode}=S.settings;S=norm(null);Object.assign(S.settings,{theme,mode});pending.clear();last=flat();known=true;U.tab='today'}
+function giveUp(){if(!known){known=true;if(!S.settings.setup&&!dlg.open)render()}}
+async function connect(){
+  if(FBC){
+    setTimeout(giveUp,8000);
+    const{start}=await import('./firebase.js');
+    FB=start(FBC,u=>{
+      if(u&&u.uid===who?.uid)return;
+      if(who||coll)unlink();who=u;
+      if(u){if(cur==='login')shut();link(FB?FB.plan(u.uid):null,u.uid)}else{known=true;render()}
+    });
+    return;
+  }
+  if(!window.claude?.use)return;
+  const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=await user?.id?.();
+  if(!db||!id){known=true;if(!S.settings.setup)render();return}
+  link(db.collection('data/users/'+id),id);
+}
+const ERR={'auth/invalid-credential':'이메일이나 비밀번호가 맞지 않아요.','auth/wrong-password':'이메일이나 비밀번호가 맞지 않아요.','auth/user-not-found':'이메일이나 비밀번호가 맞지 않아요.','auth/email-already-in-use':'이미 가입한 이메일이에요. 로그인해 주세요.','auth/weak-password':'비밀번호를 더 길고 어렵게 정해주세요.','auth/password-does-not-meet-requirements':'비밀번호를 더 길고 어렵게 정해주세요.','auth/invalid-email':'이메일 주소를 다시 확인해 주세요.','auth/missing-email':'이메일을 먼저 써주세요.','auth/popup-blocked':'로그인 창이 막혔어요. 팝업을 허용하거나 이메일로 로그인해 주세요.','auth/popup-closed-by-user':'로그인 창이 닫혔어요. 다시 눌러주세요.','auth/cancelled-popup-request':'','auth/unauthorized-domain':'이 주소는 아직 로그인이 허용되지 않았어요. 만든 사람에게 알려주세요.','auth/operation-not-allowed':'이 로그인 방법이 아직 켜져 있지 않아요. 만든 사람에게 알려주세요.','auth/too-many-requests':'시도가 많았어요. 잠시 뒤에 다시 해주세요.','auth/network-request-failed':'인터넷 연결을 확인해 주세요.','auth/requires-recent-login':'로그아웃했다가 다시 로그인한 뒤 눌러주세요.'};
+async function auth(f,ok){
+  const m=$('l_msg');if(!FB){m.textContent='아직 연결 중이에요. 잠시 뒤에 다시 눌러주세요.';return}
+  m.textContent='확인하는 중이에요.';try{await f();if($('l_msg'))$('l_msg').textContent=ok||''}catch(e){if($('l_msg'))$('l_msg').textContent=ERR[e?.code]??'로그인하지 못했어요. 잠시 뒤에 다시 해주세요.'}
 }
 
 /* ---------- 날짜·계산 ---------- */
@@ -295,7 +336,7 @@ today(){
   `<section><div class="hd"><h2>오늘 할 일</h2>${mine.length?`<span class="sub">${mine.filter(t=>t.done).length} / ${mine.length} 완료</span>`:''}</div>${mine.length?list(mine,'w',k):`<div class="empty">${sug.length?`아직 비어 있어요. 아래 ${m}월 계획에서 이번 주에 할 일을 담아보세요.`:'+ 버튼으로 할 일을 추가해보세요.'}</div>`}${rest.length?`<details><summary>이번 주 나머지 ${rest.length}개</summary>${list(rest,'w',k)}</details>`:''}</section>
   ${sug.length?`<section><div class="hd"><h2>${m}월 계획에서 담기</h2>${act('month',m,'전체 보기')}</div>${sug.map(t=>task(t,'m',m,act('pull',`${k}|${m}|${t.id}`,'담기','pill',`aria-label="${esc(t.title)} 이번 주에 담기"`))).join('')}</section>`:''}
   ${up.length?`<section><div class="hd"><h2>다가오는 날짜</h2></div>${up.map(({m,t})=>`<div class="row"><button class="tx" data-a="open" data-v="${esc(`task|m|${m}|${t.id}`)}"><b>${esc(t.title)}</b><small>${md(t.date)}</small></button><b>${diff(pd(t.date),now())?'D-'+diff(pd(t.date),now()):'오늘'}</b></div>`).join('')}</section>`:''}
-  ${a>=0&&left>=0?`<section><div class="hd"><h2>오늘 한 줄</h2></div><textarea id="d_today" data-diary="${fd(now())}" aria-label="오늘 일기" placeholder="짧은 한 줄이면 충분해요.">${esc(e)}</textarea></section>`:''}`,yearSVG()];
+  ${a>=0&&left>=0?`<section><div class="hd"><h2>오늘 한 줄</h2></div><textarea id="d_today" data-diary="${fd(now())}" aria-label="오늘 일기" placeholder="짧은 한 줄이면 충분해요.">${esc(e)}</textarea></section>`:''}${FBC&&!who&&known?`<section><div class="box"><b>지금은 이 폰에만 저장돼요</b><div class="sub">로그인하면 폰을 바꿔도 이어져요.</div>${act('open','login','로그인 또는 가입')}</div></section>`:''}`,yearSVG()];
 },
 plan(){
   const seg=`<div class="seg">${act('plan','week','주간',U.plan==='week'?'on':'')}${act('plan','month','월간',U.plan==='month'?'on':'')}</div>`;
@@ -342,6 +383,7 @@ log(){
 const swatch=()=>`<div class="sw" role="radiogroup" aria-label="테마">${Object.entries(THEMES).map(([k,[n,a,b]])=>`<label><input type="radio" name="th" id="th_${k}" value="${k}" ${S.settings.theme===k?'checked':''}><span><i style="background:linear-gradient(135deg,${a} 50%,${b} 50%)"></i>${n}</span></label>`).join('')}</div><div class="chips" role="radiogroup" aria-label="밝기">${[['','자동'],['light','밝게'],['dark','어둡게']].map(([k,n])=>`<label><input type="radio" name="md" id="md_${k||'auto'}" value="${k}" ${S.settings.mode===k?'checked':''}><span>${n}</span></label>`).join('')}</div>`;
 function paint(){const r=document.documentElement,{theme,mode}=S.settings;r.dataset.th=theme;mode?r.dataset.mode=mode:delete r.dataset.mode;document.querySelector('meta[name=theme-color]').content=THEMES[theme][1]}
 V.start=()=>[`<h1>2027년,<br>나만의 계획 만들기</h1><p>목표를 고르면 월별 할 일까지 채워드려요. 나중에 전부 바꿀 수 있어요.</p>`,`<div id="ob">
+  ${FBC?who?`<section><div class="box"><b>${esc(who.email||"")}</b><div class="sub">이 계정에 저장돼요.</div></div></section>`:`<section><div class="box"><b>폰을 바꿔도 이어서 쓰려면</b><div class="sub">로그인하면 계정에 저장돼요. 나중에 해도 괜찮아요.</div>${act("open","login","로그인 또는 가입","btn")}</div></section>`:""}
   <section><h2>이름</h2><label class="f" style="margin-top:4px"><span class="sub">화면 위에 보여요. 비워도 돼요.</span><input id="ob_name" maxlength="20" autocomplete="off" placeholder="예: 민지"></label></section>
   <section><h2>테마</h2>${swatch()}</section>
   <section><h2>올해 하고 싶은 것</h2>${Object.keys(CATS).map(c=>`<div class="day cat" style="--c:${CATS[c]};color:var(--ink)"><i class="dot"></i>${c}</div><div class="pk">${T.map((t,i)=>t[0]===c?`<label><input type="checkbox" id="ob_${i}"><span>${t[1]}${ic('ok')}</span></label>`:'').join('')}</div>`).join('')}
@@ -414,20 +456,28 @@ rev(ty,k){
   const box=ty==='w'?S.weekendReviews:S.monthlyReviews,Q=ty==='w'?WQ:MQ,top=ty==='w'?[0,3,6]:[0,2,10],A=box[k]?.answers||[],f=i=>`<label class="f">${Q[i]}<textarea id="r_${i}" style="min-height:80px">${esc(A[i])}</textarea></label>`,m=+k.split('-')[1],rest=Q.map((_,i)=>i).filter(i=>!top.includes(i)),ts=ty==='w'?week(k).tasks:S.monthlyPlans[m].tasks;
   return [ty==='w'?'주말 회고':`${m}월 회고`,`<p class="sub">${ty==='w'?wkName(k)+', ':''}할 일 ${ts.filter(t=>t.done).length} / ${ts.length} 완료${ty==='m'?`, 저축 ${man(net(m))}`:''}</p>${top.map(f).join('')}<details ${rest.some(i=>A[i])?'open':''}><summary>질문 ${rest.length}개 더 쓰기</summary>${rest.map(f).join('')}</details>${sv}`,()=>{box[k]={answers:Q.map((_,i)=>val('r_'+i)),updatedAt:fd(now())}}];
 },
-settings(){return ['설정',`<div class="box"><b>${where}</b><div class="sub">${coll&&ready?'다른 기기에서 같은 계정으로 열어도 이어져요. 내 기록은 나만 볼 수 있어요.':'브라우저 기록을 지우면 함께 사라질 수 있으니 가끔 백업해 두세요.'}</div></div>
+login(){return ['로그인',`<p class="sub">로그인하면 폰을 바꿔도 기록이 이어져요. 처음이면 새로 가입돼요.</p>${/KAKAOTALK|Instagram|NAVER\(inapp/i.test(navigator.userAgent)?'<div class="box" style="margin-top:12px">지금은 다른 앱 안에서 열려 있어요. Safari나 Chrome으로 열어야 Google 로그인이 돼요.</div>':''}
+  ${act('google','','Google로 계속하기','btn')}<div class="day">이메일로 계속하기</div>
+  <label class="f">이메일<input id="l_e" type="email" autocomplete="email" required></label><label class="f">비밀번호<input id="l_p" type="password" autocomplete="current-password" minlength="6" required></label>
+  <p id="l_msg" role="status" style="margin-top:12px;font-weight:600"></p>
+  <button class="btn s">로그인</button>${act('signup','','이 이메일로 새로 가입','btn s')}${act('reset_pw','','비밀번호를 잊었어요','btn s')}
+  <p class="sub" style="margin-top:16px">기록은 이 앱을 만든 사람의 Firebase에 저장돼요. 다른 사용자는 볼 수 없지만, 만든 사람은 관리 화면에서 볼 수 있어요.</p>`,()=>{auth(()=>FB.login(val('l_e'),$('l_p').value));return false}]},
+choose(){return ['어떤 기록을 쓸까요?',`<p>이 계정에 저장된 기록이 있어요. 이 폰에서 쓰던 기록과 합칠 수 없어서 하나를 골라야 해요.</p>${act('pick','cloud','계정에 있는 기록 쓰기','btn')}${act('pick','phone',`이 폰의 기록 쓰기 (목표 ${S.goals.length}개)`,'btn s')}<p class="sub" style="margin-top:12px">이 폰의 기록을 고르면 계정에 있던 기록은 지워져요.</p>`,()=>false]},
+settings(){return ['설정',`<div class="box"><b>${where}</b><div class="sub">${who?esc(who.email||'')+(ready?'<br>다른 폰에서도 같은 계정으로 로그인하면 이어져요.':''):coll&&ready?'다른 기기에서 같은 계정으로 열어도 이어져요. 내 기록은 나만 볼 수 있어요.':'브라우저 기록을 지우면 함께 사라질 수 있으니 가끔 백업해 두세요.'}</div>${FBC?who?act('logout','','로그아웃'):act('open','login','로그인하고 계정에 저장하기'):''}<p class="sub" id="a_msg" role="status"></p></div>
   <div class="day">테마</div>${swatch()}
   ${inp('z_n','이름',S.settings.name,'maxlength="20" autocomplete="off"')}<label class="f">한 주의 시작<select id="z_w">${opt([['1','월요일'],['0','일요일']],String(S.settings.weekStart))}</select></label>${sv}
   <div class="day">백업</div>${act('export','','백업 파일 저장','btn s')}${act('copy','','백업 내용 복사','btn s')}<label class="btn s" style="cursor:pointer">백업 파일 불러오기<input type="file" id="z_file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label><details><summary>복사한 내용 붙여넣기</summary><textarea id="z_paste" aria-label="백업 내용"></textarea>${act('paste','','불러오기','btn s')}</details><p class="sub" id="z_msg" role="status"></p>
-  <details><summary>처음 상태로 되돌리기</summary><p class="sub">모든 기록이 지워집니다. 먼저 백업해 두세요.</p>${act('reset','','모두 지우고 새로 만들기','btn d')}</details>`,()=>{S.settings.name=val('z_n');setWS(+$('z_w').value)}]}
+  <details><summary>처음 상태로 되돌리기</summary><p class="sub">모든 기록이 지워집니다. 먼저 백업해 두세요.</p>${act('reset','','모두 지우고 새로 만들기','btn d')}</details>${who?`<details><summary>계정 삭제</summary><p class="sub">계정과 서버에 저장된 기록이 모두 지워지고 되돌릴 수 없어요.</p>${act('bye','','계정과 기록 모두 삭제','btn d')}<p id="l_msg" role="status"></p></details>`:''}`,()=>{S.settings.name=val('z_n');setWS(+$('z_w').value)}]}
 };
 function setWS(n){if(n===S.settings.weekStart)return;S.settings.weekStart=n;for(const k of['weeklyPlans','weekendReviews']){const o={};for(const[a,v]of Object.entries(S[k])){const b=fd(sow(add(pd(a),3)));if(o[b]&&k==='weeklyPlans')o[b].tasks.push(...v.tasks);else o[b]=v}S[k]=o}U.wk=wk()}
 function open(spec,vals){const[n,...a]=spec.split('|'),r=SH[n]?.(...a);if(!r)return;cur=spec;onSave=r[2];form.innerHTML=`<div class="hd"><h2 id="dt">${r[0]}</h2><button type="button" class="ib" data-a="close" aria-label="닫기">${ic('x')}</button></div>${r[1]}`;
   if(vals)for(const[i,v]of vals){const e=$(i);if(e)typeof v==='boolean'?e.checked=v:e.value=v}
   if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
-const shut=()=>dlg.close();
-dlg.addEventListener('close',()=>{cur=null;form.innerHTML='';if(later)render()});
+const shut=()=>{if(dlg.open)dlg.close()};
+dlg.addEventListener('cancel',e=>{if(choose)e.preventDefault()});
+dlg.addEventListener('close',()=>{cur=null;form.innerHTML='';if(choose)open('choose');else if(later||!S.settings.setup&&known&&!$('ob'))render()});
 dlg.addEventListener('click',e=>{if(e.target===dlg)shut()});
-form.addEventListener('submit',e=>{e.preventDefault();const f=onSave;f?.();shut();save();toast('저장했어요')});
+form.addEventListener('submit',e=>{e.preventDefault();const f=onSave;if(f?.()===false)return;shut();save();toast('저장했어요')});
 
 let tt;function toast(m,undo){const e=$('toast');e.textContent=m;if(undo){const b=document.createElement('button');b.textContent='되돌리기';b.onclick=()=>{S=undo();e.hidden=true;save()};e.append(b)}e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,undo?6000:1800)}
 function undoable(msg,f){const b=JSON.stringify(S);f();if(dlg.open)shut();save();toast(msg,()=>JSON.parse(b))}
@@ -457,7 +507,23 @@ async export(){const name=`2027_plan_backup_${fd(now())}.json`,data=JSON.stringi
 async copy(){try{await navigator.clipboard.writeText(JSON.stringify(S));$('z_msg').textContent='복사했어요. 메모장 같은 곳에 붙여두세요.'}catch{$('z_msg').textContent='복사하지 못했어요.'}},
 paste(){restore($('z_paste').value)},
 reset(){undoable('처음 상태로 되돌렸어요',()=>{const o=S.settings;S=seed();S.settings={...o,setup:false}});scrollTo(0,0)},
-begin:build
+begin:build,
+google(){auth(()=>FB.google())},
+signup(){if(form.reportValidity())auth(()=>FB.signup(val('l_e'),$('l_p').value))},
+reset_pw(){if(!val('l_e')){$('l_msg').textContent=ERR['auth/missing-email'];return}auth(()=>FB.reset(val('l_e')),'가입한 이메일이면 재설정 메일이 가요. 스팸함도 확인해 주세요.')},
+pick(v){choose?.(v)},
+async logout(){
+  const id=who.uid;$('a_msg').textContent='저장을 마무리하는 중이에요.';push();
+  for(let i=0;i<20&&pending.size;i++)await new Promise(r=>setTimeout(r,200));
+  if(pending.size||!ready)flag(KEY+'@'+id,JSON.stringify({S,p:[...pending]}));else flag(KEY+'@'+id,null);
+  unlink();who=null;wipe();shut();render();await FB.out().catch(()=>{});toast('로그아웃했어요');
+},
+async bye(){
+  const id=who.uid,m=$('l_msg');
+  if(Date.now()-Date.parse(who.metadata?.lastSignInTime||0)>240000){m.textContent=ERR['auth/requires-recent-login'];return}
+  m.textContent='지우는 중이에요.';const c=FB.plan(id);unlink();
+  try{await FB.remove(id);flag(KEY+'@'+id,null);who=null;wipe();shut();render();toast('계정을 삭제했어요')}catch(e){m.textContent=ERR[e?.code]??'다 지우지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.';link(c,id)}
+}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a]?.(b.dataset.v||'')});
 document.addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value;
@@ -470,10 +536,10 @@ let seen=fd(now());document.addEventListener('visibilitychange',()=>{if(!documen
 
 function boot(d){
   if(d?.U)Object.assign(U,d.U);const h=location.hash.slice(1);if(TABS[h])U.tab=h;
-  render();if(d?.cur)open(d.cur,d.vals);else if($('ob')&&d?.vals)for(const[i,v]of d.vals){const e=$(i);if(e)typeof v==='boolean'?e.checked=v:e.value=v}connect().catch(()=>{known=true;render()});setTimeout(()=>{if(!known){known=true;if(!S.settings.setup&&!dlg.open)render()}},8000);
+  render();if(d?.cur)open(d.cur,d.vals);else if($('ob')&&d?.vals)for(const[i,v]of d.vals){const e=$(i);if(e)typeof v==='boolean'?e.checked=v:e.value=v}connect().catch(()=>{known=true;render()});if(!FBC)setTimeout(giveUp,8000);
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({U:{...U},cur,vals:cur||$('ob')?[...(cur?form:$('ob')).querySelectorAll('input:not([type=file]),textarea,select')].filter(e=>e.id).map(e=>[e.id,/checkbox|radio/.test(e.type)?e.checked:e.value]):[]}));
+hot?.snapshot?.(()=>({U:{...U},cur,vals:cur||$('ob')?[...(cur?form:$('ob')).querySelectorAll('input:not([type=file]),textarea,select')].filter(e=>e.id&&e.type!=='password').map(e=>[e.id,/checkbox|radio/.test(e.type)?e.checked:e.value]):[]}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
 }
 </script>
